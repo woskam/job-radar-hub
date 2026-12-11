@@ -106,6 +106,12 @@ def ensure_columns(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA foreign_keys = ON")
 
     _ensure_table_columns(conn, "listings", NEW_LISTING_COLUMNS)
+    # /ingest's stale pass runs one UPDATE per (source, company) in
+    # scraped_ok -- ~900 of them by 2026-12. Without this index each one
+    # scanned the whole listings table (~16s total on the e2-micro VM),
+    # which pushed the request past gunicorn's 30s worker timeout and
+    # failed every push with a 500. With it the pass takes well under 1s.
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_listings_source_company_active ON listings (source, company, active)")
     _ensure_table_columns(conn, "api_keys", NEW_API_KEY_COLUMNS)
     _revoke_pre_hash_keys(conn)
     _split_inline_searches_into_saved_searches(conn)
